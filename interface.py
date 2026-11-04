@@ -1,9 +1,41 @@
 
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk
 
 from generator import generate_password, evaluate_password
 
+
+# ==========================================================
+# PALETA DE CORES
+# ==========================================================
+
+BG = "#14121C"
+CARD = "#1E1A2B"
+FIELD = "#2A2440"
+
+ACCENT = "#7C5CFF"
+ACCENT_HOVER = "#9279FF"
+ACCENT_TEXT = "#B9A7FF"
+
+TEXT = "#FFFFFF"
+MUTED = "#8E88A3"
+
+GREEN = "#4CC38A"
+YELLOW = "#F0B64A"
+RED = "#EF5B5B"
+
+LEVEL_COLORS = {
+    "Fraca": RED,
+    "Média": YELLOW,
+    "Forte": GREEN
+}
+
+EMPTY_HISTORY = "Nenhuma senha gerada ainda."
+
+
+# ==========================================================
+# APLICAÇÃO
+# ==========================================================
 
 class PasswordGeneratorApp:
 
@@ -12,12 +44,14 @@ class PasswordGeneratorApp:
 
         # Configurações da janela
         self.root.title("Password Generator")
-        self.root.geometry("600x750")
-        self.root.configure(bg="#17151F")
-        self.root.minsize(500, 650)
+        self.root.geometry("520x740")
+        self.root.configure(bg=BG)
+        self.root.minsize(520, 700)
+        self.root.resizable(False, True)
 
         # Variáveis das configurações
         self.password_length = tk.IntVar(value=16)
+
         self.include_uppercase = tk.BooleanVar(value=True)
         self.include_lowercase = tk.BooleanVar(value=True)
         self.include_digits = tk.BooleanVar(value=True)
@@ -26,335 +60,220 @@ class PasswordGeneratorApp:
         # Histórico em memória
         self.password_history = []
 
-        # Configurar estilos
-        self.configure_styles()
+        # Controle do feedback de cópia
+        self.copy_feedback_job = None
 
-        # Criar os componentes
+        # Inicialização
+        self.configure_styles()
         self.create_widgets()
+
+        # Abre a aplicação com uma senha pronta
+        self.generate()
+
+    # ======================================================
+    # ESTILOS E COMPONENTES REUTILIZÁVEIS
+    # ======================================================
 
     def configure_styles(self):
         self.style = ttk.Style()
         self.style.theme_use("clam")
 
         self.style.configure(
-            "TFrame",
-            background="#17151F"
+            "Strength.Horizontal.TProgressbar",
+            troughcolor=FIELD,
+            background=ACCENT,
+            bordercolor=FIELD,
+            lightcolor=ACCENT,
+            darkcolor=ACCENT,
+            thickness=8
         )
 
         self.style.configure(
-            "Strength.Horizontal.TProgressbar",
-            troughcolor="#292238",
-            background="#7548D8",
-            bordercolor="#292238",
-            lightcolor="#7548D8",
-            darkcolor="#7548D8"
+            "Length.Horizontal.TScale",
+            background=ACCENT,
+            troughcolor=FIELD,
+            bordercolor=CARD,
+            lightcolor=ACCENT,
+            darkcolor=ACCENT
         )
+
+    def create_card(self, title, hint="", expand=False):
+        card = tk.Frame(
+            self.main_frame,
+            bg=CARD,
+            padx=20,
+            pady=16
+        )
+
+        card.pack(
+            fill="both" if expand else "x",
+            expand=expand,
+            pady=(0, 14)
+        )
+
+        header = tk.Frame(card, bg=CARD)
+        header.pack(fill="x", pady=(0, 12))
+
+        tk.Label(
+            header,
+            text=title,
+            font=("Segoe UI", 12, "bold"),
+            bg=CARD,
+            fg=TEXT
+        ).pack(side="left")
+
+        tk.Label(
+            header,
+            text=hint,
+            font=("Segoe UI", 9),
+            bg=CARD,
+            fg=MUTED
+        ).pack(side="right")
+
+        return card
+
+    def create_button(self, parent, text, command, primary=False):
+        bg = ACCENT if primary else FIELD
+        hover = ACCENT_HOVER if primary else "#38305C"
+        fg = TEXT if primary else ACCENT_TEXT
+
+        button = tk.Button(
+            parent,
+            text=text,
+            font=("Segoe UI", 11, "bold"),
+            bg=bg,
+            fg=fg,
+            activebackground=hover,
+            activeforeground=TEXT,
+            relief="flat",
+            bd=0,
+            cursor="hand2",
+            pady=11,
+            command=command
+        )
+
+        # Efeito hover
+        button.bind(
+            "<Enter>",
+            lambda event: button.config(bg=hover)
+        )
+
+        button.bind(
+            "<Leave>",
+            lambda event: button.config(bg=bg)
+        )
+
+        return button
 
     def create_widgets(self):
-
-        self.container = tk.Frame(
-            self.root,
-            bg="#17151F"
-        )
-
-        self.container.pack(fill="both", expand=True)
-
-        self.canvas = tk.Canvas(
-            self.container,
-            bg="#17151F",
-            highlightthickness=0
-        )
-
-        self.canvas.pack(side="left", fill="both", expand=True)
-
-        self.scrollbar = ttk.Scrollbar(
-            self.container,
-            orient="vertical",
-            command=self.canvas.yview
-        )
-
-        self.scrollbar.pack(side="right", fill="y")
-
-        self.canvas.configure(
-            yscrollcommand=self.scrollbar.set
-        )
-
         self.main_frame = tk.Frame(
-            self.canvas,
-            bg="#17151F",
-            padx=35,
-            pady=30
+            self.root,
+            bg=BG,
+            padx=30,
+            pady=24
         )
 
-        self.main_frame_window = self.canvas.create_window(
-            (0, 0),
-            window=self.main_frame,
-            anchor="nw"
-        )
-
-        self.main_frame.bind(
-            "<Configure>",
-            self.update_scroll_region
-        )
-
-        self.canvas.bind(
-            "<Configure>",
-            self.resize_main_frame
-        )
-
-        self.root.bind(
-            "<MouseWheel>",
-            self.on_mousewheel
-        )
+        self.main_frame.pack(fill="both", expand=True)
 
         self.create_header()
         self.create_password_panel()
         self.create_settings_panel()
-        self.create_strength_panel()
         self.create_history_panel()
 
-    def update_scroll_region(self, event):
-        self.canvas.configure(
-            scrollregion=self.canvas.bbox("all")
-        )
-
-    def resize_main_frame(self, event):
-        self.canvas.itemconfigure(
-            self.main_frame_window,
-            width=event.width
-        )
-
-    def on_mousewheel(self, event):
-        self.canvas.yview_scroll(
-            int(-event.delta / 120),
-            "units"
-        )
+    # ======================================================
+    # PAINÉIS
+    # ======================================================
 
     def create_header(self):
-
-        title = tk.Label(
+        tk.Label(
             self.main_frame,
             text="Password Generator",
-            font=("Segoe UI", 24, "bold"),
-            bg="#17151F",
-            fg="#B49AFF"
-        )
+            font=("Segoe UI", 22, "bold"),
+            bg=BG,
+            fg=ACCENT_TEXT
+        ).pack(anchor="w")
 
-        title.pack(anchor="w")
-
-        subtitle = tk.Label(
+        tk.Label(
             self.main_frame,
             text="Gere senhas seguras e personalize sua proteção.",
             font=("Segoe UI", 10),
-            bg="#17151F",
-            fg="#A09AAA"
-        )
-
-        subtitle.pack(anchor="w", pady=(5, 25))
+            bg=BG,
+            fg=MUTED
+        ).pack(anchor="w", pady=(4, 20))
 
     def create_password_panel(self):
-
-        self.password_frame = tk.Frame(
-            self.main_frame,
-            bg="#211B2D",
-            padx=20,
-            pady=20
-        )
-
-        self.password_frame.pack(fill="x")
-
-        password_title = tk.Label(
-            self.password_frame,
-            text="Sua senha",
-            font=("Segoe UI", 12, "bold"),
-            bg="#211B2D",
-            fg="#FFFFFF"
-        )
-
-        password_title.pack(anchor="w")
+        card = self.create_card("Sua senha")
 
         self.password_entry = tk.Entry(
-            self.password_frame,
-            font=("Consolas", 16),
-            bg="#292238",
-            fg="#FFFFFF",
-            insertbackground="#FFFFFF",
+            card,
+            font=("Consolas", 18, "bold"),
+            bg=FIELD,
+            fg=TEXT,
+            readonlybackground=FIELD,
+            state="readonly",
             relief="flat",
+            bd=0,
+            highlightthickness=0,
             justify="center"
         )
 
-        self.password_entry.pack(
-            fill="x",
-            pady=(15, 15),
-            ipady=12
+        self.password_entry.pack(fill="x", ipady=14)
+
+        # Botões
+        buttons = tk.Frame(card, bg=CARD)
+        buttons.pack(fill="x", pady=(12, 0))
+
+        buttons.columnconfigure(0, weight=2)
+        buttons.columnconfigure(1, weight=1)
+
+        self.create_button(
+            buttons,
+            "Gerar nova senha",
+            self.generate,
+            primary=True
+        ).grid(
+            row=0,
+            column=0,
+            sticky="ew",
+            padx=(0, 8)
         )
 
-        generate_button = tk.Button(
-            self.password_frame,
-            text="Gerar senha",
-            font=("Segoe UI", 11, "bold"),
-            bg="#7548D8",
-            fg="#FFFFFF",
-            activebackground="#8B63E6",
-            activeforeground="#FFFFFF",
-            relief="flat",
-            cursor="hand2",
-            pady=10,
-            command=self.generate
+        self.copy_button = self.create_button(
+            buttons,
+            "Copiar",
+            self.copy_password
         )
 
-        generate_button.pack(fill="x")
-
-        # Botão para copiar senha
-        copy_button = tk.Button(
-            self.password_frame,
-            text="Copiar senha",
-            font=("Segoe UI", 10, "bold"),
-            bg="#292238",
-            fg="#B49AFF",
-            activebackground="#7548D8",
-            activeforeground="#FFFFFF",
-            relief="flat",
-            cursor="hand2",
-            pady=9,
-            command=self.copy_password
+        self.copy_button.grid(
+            row=0,
+            column=1,
+            sticky="ew"
         )
 
-        copy_button.pack(fill="x", pady=(10, 0))
+        # Indicador de força
+        strength_header = tk.Frame(card, bg=CARD)
+        strength_header.pack(fill="x", pady=(18, 6))
 
-    def create_settings_panel(self):
-
-        self.settings_frame = tk.Frame(
-            self.main_frame,
-            bg="#211B2D",
-            padx=20,
-            pady=20
-        )
-
-        self.settings_frame.pack(fill="x", pady=(20, 0))
-
-        settings_title = tk.Label(
-            self.settings_frame,
-            text="Configurações da senha",
-            font=("Segoe UI", 12, "bold"),
-            bg="#211B2D",
-            fg="#FFFFFF"
-        )
-
-        settings_title.pack(anchor="w", pady=(0, 15))
-
-        length_header = tk.Frame(
-            self.settings_frame,
-            bg="#211B2D"
-        )
-
-        length_header.pack(fill="x")
-
-        length_label = tk.Label(
-            length_header,
-            text="Comprimento",
-            font=("Segoe UI", 10),
-            bg="#211B2D",
-            fg="#FFFFFF"
-        )
-
-        length_label.pack(side="left")
-
-        self.length_value_label = tk.Label(
-            length_header,
-            textvariable=self.password_length,
-            font=("Segoe UI", 10, "bold"),
-            bg="#211B2D",
-            fg="#B49AFF"
-        )
-
-        self.length_value_label.pack(side="right")
-
-        length_slider = tk.Scale(
-            self.settings_frame,
-            from_=8,
-            to=64,
-            orient="horizontal",
-            variable=self.password_length,
-            bg="#211B2D",
-            fg="#FFFFFF",
-            troughcolor="#7548D8",
-            activebackground="#B49AFF",
-            highlightthickness=0,
-            bd=0,
-            showvalue=False
-        )
-
-        length_slider.pack(fill="x", pady=(5, 20))
-
-        categories_label = tk.Label(
-            self.settings_frame,
-            text="Tipos de caracteres",
-            font=("Segoe UI", 10, "bold"),
-            bg="#211B2D",
-            fg="#FFFFFF"
-        )
-
-        categories_label.pack(anchor="w", pady=(0, 10))
-
-        checkbox_options = [
-            ("Letras maiúsculas (A-Z)", self.include_uppercase),
-            ("Letras minúsculas (a-z)", self.include_lowercase),
-            ("Números (0-9)", self.include_digits),
-            ("Símbolos (!@#$...)", self.include_symbols)
-        ]
-
-        for text, variable in checkbox_options:
-
-            checkbox = tk.Checkbutton(
-                self.settings_frame,
-                text=text,
-                variable=variable,
-                font=("Segoe UI", 10),
-                bg="#211B2D",
-                fg="#FFFFFF",
-                activebackground="#211B2D",
-                activeforeground="#B49AFF",
-                selectcolor="#292238",
-                cursor="hand2",
-                anchor="w"
-            )
-
-            checkbox.pack(fill="x", pady=3)
-
-    def create_strength_panel(self):
-
-        self.strength_frame = tk.Frame(
-            self.main_frame,
-            bg="#211B2D",
-            padx=20,
-            pady=20
-        )
-
-        self.strength_frame.pack(fill="x", pady=(20, 0))
-
-        strength_title = tk.Label(
-            self.strength_frame,
+        tk.Label(
+            strength_header,
             text="Força da senha",
-            font=("Segoe UI", 12, "bold"),
-            bg="#211B2D",
-            fg="#FFFFFF"
-        )
-
-        strength_title.pack(anchor="w")
+            font=("Segoe UI", 9),
+            bg=CARD,
+            fg=MUTED
+        ).pack(side="left")
 
         self.strength_label = tk.Label(
-            self.strength_frame,
-            text="Aguardando geração",
+            strength_header,
+            text="",
             font=("Segoe UI", 10, "bold"),
-            bg="#211B2D",
-            fg="#B49AFF"
+            bg=CARD,
+            fg=ACCENT_TEXT
         )
 
-        self.strength_label.pack(anchor="w", pady=(10, 5))
+        self.strength_label.pack(side="right")
 
         self.strength_bar = ttk.Progressbar(
-            self.strength_frame,
+            card,
             orient="horizontal",
             mode="determinate",
             maximum=100,
@@ -362,88 +281,189 @@ class PasswordGeneratorApp:
             style="Strength.Horizontal.TProgressbar"
         )
 
-        self.strength_bar.pack(fill="x", pady=(5, 10))
+        self.strength_bar.pack(fill="x")
 
         self.strength_description = tk.Label(
-            self.strength_frame,
-            text="Gere uma senha para visualizar sua avaliação.",
+            card,
+            text="",
             font=("Segoe UI", 9),
-            bg="#211B2D",
-            fg="#A09AAA",
-            wraplength=450,
+            bg=CARD,
+            fg=MUTED,
+            wraplength=420,
             justify="left"
         )
 
-        self.strength_description.pack(anchor="w")
+        self.strength_description.pack(
+            anchor="w",
+            pady=(8, 0)
+        )
+
+    def create_settings_panel(self):
+        card = self.create_card("Configurações")
+
+        # Comprimento
+        length_row = tk.Frame(card, bg=CARD)
+        length_row.pack(fill="x")
+
+        tk.Label(
+            length_row,
+            text="Comprimento",
+            font=("Segoe UI", 10),
+            bg=CARD,
+            fg=MUTED
+        ).pack(side="left")
+
+        tk.Label(
+            length_row,
+            textvariable=self.password_length,
+            font=("Segoe UI", 14, "bold"),
+            bg=CARD,
+            fg=ACCENT_TEXT
+        ).pack(side="right")
+
+        # Slider
+        slider_row = tk.Frame(card, bg=CARD)
+        slider_row.pack(fill="x", pady=(8, 18))
+
+        slider_row.columnconfigure(1, weight=1)
+
+        minus_button = self.create_button(
+            slider_row,
+            "−",
+            lambda: self.set_length(self.password_length.get() - 1)
+        )
+
+        minus_button.config(width=3, pady=4)
+        minus_button.grid(row=0, column=0)
+
+        self.length_scale = ttk.Scale(
+            slider_row,
+            from_=8,
+            to=64,
+            orient="horizontal",
+            value=self.password_length.get(),
+            style="Length.Horizontal.TScale",
+            cursor="hand2",
+            command=self.set_length
+        )
+
+        self.length_scale.grid(
+            row=0,
+            column=1,
+            sticky="ew",
+            padx=12
+        )
+
+        plus_button = self.create_button(
+            slider_row,
+            "+",
+            lambda: self.set_length(self.password_length.get() + 1)
+        )
+
+        plus_button.config(width=3, pady=4)
+        plus_button.grid(row=0, column=2)
+
+        # Tipos de caracteres
+        tk.Label(
+            card,
+            text="Tipos de caracteres",
+            font=("Segoe UI", 10),
+            bg=CARD,
+            fg=MUTED
+        ).pack(anchor="w", pady=(0, 8))
+
+        chips = tk.Frame(card, bg=CARD)
+        chips.pack(fill="x")
+
+        options = [
+            ("A-Z", self.include_uppercase),
+            ("a-z", self.include_lowercase),
+            ("0-9", self.include_digits),
+            ("!@#", self.include_symbols)
+        ]
+
+        for column, (text, variable) in enumerate(options):
+            chips.columnconfigure(
+                column,
+                weight=1,
+                uniform="chip"
+            )
+
+            tk.Checkbutton(
+                chips,
+                text=text,
+                variable=variable,
+                indicatoron=False,
+                font=("Consolas", 12, "bold"),
+                bg=FIELD,
+                fg=TEXT,
+                selectcolor=ACCENT,
+                activebackground=ACCENT_HOVER,
+                activeforeground=TEXT,
+                offrelief="flat",
+                relief="flat",
+                bd=0,
+                cursor="hand2",
+                pady=8
+            ).grid(
+                row=0,
+                column=column,
+                sticky="ew",
+                padx=(0 if column == 0 else 6, 0)
+            )
 
     def create_history_panel(self):
-
-        self.history_frame = tk.Frame(
-            self.main_frame,
-            bg="#211B2D",
-            padx=20,
-            pady=20
+        card = self.create_card(
+            "Histórico",
+            hint="Duplo clique para copiar",
+            expand=True
         )
-
-        self.history_frame.pack(fill="x", pady=(20, 0))
-
-        history_header = tk.Frame(
-            self.history_frame,
-            bg="#211B2D"
-        )
-
-        history_header.pack(fill="x", pady=(0, 15))
-
-        history_title = tk.Label(
-            history_header,
-            text="Histórico de senhas",
-            font=("Segoe UI", 12, "bold"),
-            bg="#211B2D",
-            fg="#FFFFFF"
-        )
-
-        history_title.pack(side="left")
 
         self.history_listbox = tk.Listbox(
-            self.history_frame,
-            height=5,
-            font=("Consolas", 10),
-            bg="#292238",
-            fg="#FFFFFF",
-            selectbackground="#7548D8",
-            selectforeground="#FFFFFF",
+            card,
+            height=4,
+            font=("Consolas", 11),
+            bg=FIELD,
+            fg=TEXT,
+            selectbackground=ACCENT,
+            selectforeground=TEXT,
+            activestyle="none",
             relief="flat",
+            bd=0,
             highlightthickness=0
         )
 
-        self.history_listbox.pack(fill="x")
-
-        self.history_listbox.insert(
-            tk.END,
-            "Nenhuma senha gerada ainda."
+        self.history_listbox.pack(
+            fill="both",
+            expand=True
         )
 
-        clear_button = tk.Button(
-            self.history_frame,
+        self.history_listbox.bind(
+            "<Double-Button-1>",
+            self.copy_from_history
+        )
+
+        tk.Button(
+            card,
             text="Limpar histórico",
             font=("Segoe UI", 9),
-            bg="#292238",
-            fg="#B49AFF",
-            activebackground="#7548D8",
-            activeforeground="#FFFFFF",
+            bg=CARD,
+            fg=MUTED,
+            activebackground=CARD,
+            activeforeground=ACCENT_TEXT,
             relief="flat",
+            bd=0,
             cursor="hand2",
-            command=self.clear_history,
-            pady=8
-        )
+            command=self.clear_history
+        ).pack(anchor="e", pady=(10, 0))
 
-        clear_button.pack(
-            anchor="e",
-            pady=(12, 0)
-        )
+        self.refresh_history()
+
+    # ======================================================
+    # GERAÇÃO E AVALIAÇÃO
+    # ======================================================
 
     def generate(self):
-
         try:
             password = generate_password(
                 length=self.password_length.get(),
@@ -453,40 +473,44 @@ class PasswordGeneratorApp:
                 include_symbols=self.include_symbols.get()
             )
 
-            self.password_entry.delete(0, tk.END)
-            self.password_entry.insert(0, password)
-
-            self.add_to_history(password)
-
             evaluation = evaluate_password(password)
 
+            self.show_password(password)
+            self.add_to_history(password)
             self.update_strength(evaluation)
 
         except (ValueError, TypeError) as error:
-            messagebox.showwarning(
-                "Configuração inválida",
-                str(error)
-            )
+            self.show_password("")
+            self.show_error(str(error))
+
+    def set_length(self, value):
+        # Mantém o valor entre 8 e 64
+        length = max(8, min(64, round(float(value))))
+
+        if length == self.password_length.get():
+            return
+
+        self.password_length.set(length)
+
+    def show_password(self, password):
+        self.password_entry.config(state="normal")
+
+        self.password_entry.delete(0, tk.END)
+        self.password_entry.insert(0, password)
+
+        self.password_entry.config(state="readonly")
 
     def update_strength(self, evaluation):
-
         score = evaluation["score"]
         max_score = evaluation["max_score"]
         level = evaluation["level"]
 
         percentage = (score / max_score) * 100
 
-        if level == "Fraca":
-            color = "#E05252"
-
-        elif level == "Média":
-            color = "#E5A63B"
-
-        else:
-            color = "#4CAF78"
+        color = LEVEL_COLORS.get(level, GREEN)
 
         self.strength_label.config(
-            text=f"Força: {level}",
+            text=level,
             fg=color
         )
 
@@ -499,69 +523,106 @@ class PasswordGeneratorApp:
             darkcolor=color
         )
 
-        description = "\n".join(evaluation["details"])
-
         self.strength_description.config(
-            text=description
+            text="  •  ".join(evaluation["details"])
         )
 
-    def add_to_history(self, password):
+    def show_error(self, message):
+        self.strength_label.config(
+            text="Configuração inválida",
+            fg=RED
+        )
 
-        if self.history_listbox.size() == 1:
-            if self.history_listbox.get(0) == "Nenhuma senha gerada ainda.":
-                self.history_listbox.delete(0, tk.END)
+        self.strength_bar["value"] = 0
+
+        self.strength_description.config(
+            text=message
+        )
+
+    # ======================================================
+    # HISTÓRICO
+    # ======================================================
+
+    def add_to_history(self, password):
+        # Evita repetir a senha que acabou de ser gerada
+        if (
+            self.password_history
+            and self.password_history[0] == password
+        ):
+            return
 
         self.password_history.insert(0, password)
 
-        self.history_listbox.insert(0, password)
+        # Mantém somente as 10 últimas senhas
+        del self.password_history[10:]
 
-        if len(self.password_history) > 10:
-            self.password_history.pop()
-            self.history_listbox.delete(tk.END)
+        self.refresh_history()
 
     def clear_history(self):
-
         self.password_history.clear()
+        self.refresh_history()
 
-        self.history_listbox.delete(
-            0,
-            tk.END
+    def refresh_history(self):
+        self.history_listbox.delete(0, tk.END)
+
+        history = self.password_history or [EMPTY_HISTORY]
+
+        for password in history:
+            self.history_listbox.insert(tk.END, password)
+
+    # ======================================================
+    # ÁREA DE TRANSFERÊNCIA
+    # ======================================================
+
+    def copy_to_clipboard(self, password):
+        try:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(password)
+            self.root.update()
+
+            # Cancela um feedback anterior, se ainda estiver ativo
+            if self.copy_feedback_job is not None:
+                self.root.after_cancel(self.copy_feedback_job)
+
+            self.copy_button.config(
+                text="Copiado ✓",
+                fg=GREEN
+            )
+
+            self.copy_feedback_job = self.root.after(
+                1500,
+                self.reset_copy_button
+            )
+
+        except tk.TclError:
+            self.show_error(
+                "Não foi possível copiar a senha para a área de transferência."
+            )
+
+    def reset_copy_button(self):
+        self.copy_button.config(
+            text="Copiar",
+            fg=ACCENT_TEXT
         )
 
-        self.history_listbox.insert(
-            tk.END,
-            "Nenhuma senha gerada ainda."
-        )
+        self.copy_feedback_job = None
 
     def copy_password(self):
-
-        # Obter a senha exibida no campo
         password = self.password_entry.get()
 
-        # Verificar se existe uma senha
         if not password:
-            messagebox.showwarning(
-                "Atenção",
-                "Gere uma senha antes de copiá-la."
-            )
             return
 
-        # Copiar para a área de transferência
-        self.root.clipboard_clear()
-        self.root.clipboard_append(password)
+        self.copy_to_clipboard(password)
 
-        # Garantir que o conteúdo permaneça disponível
-        self.root.update()
+    def copy_from_history(self, event):
+        selection = self.history_listbox.curselection()
 
-        messagebox.showinfo(
-            "Sucesso",
-            "Senha copiada para a área de transferência!"
-        )
+        if not selection or not self.password_history:
+            return
 
+        index = selection[0]
 
-if __name__ == "__main__":
-    root = tk.Tk()
+        password = self.password_history[index]
 
-    app = PasswordGeneratorApp(root)
-
-    root.mainloop()
+        self.copy_to_clipboard(password)
