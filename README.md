@@ -56,7 +56,7 @@ PasswordGenerator/
 ### 2. Clonar o repositório
 
 ```bash
-git clone https://github.com/SEU_USUARIO/PasswordGenerator.git
+git clone https://github.com/ArthurCoode/PasswordGenerator.git
 ```
 
 ### 3. Acessar a pasta
